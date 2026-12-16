@@ -11,8 +11,7 @@
  */
 
 import { createClient as createSSRClient } from "@/lib/supabase/server";
-import Anthropic from "@anthropic-ai/sdk";
-import { computeCost } from "@/lib/ai/client";
+import { anthropic, computeCost } from "@/lib/ai/client";
 import { getTaskForFollowup, getOrCreateVendorUser, logAICall } from "@/lib/db";
 import {
   renderFollowupSystemPrompt,
@@ -21,8 +20,6 @@ import {
   FOLLOWUP_SCHEMA,
   TONES,
 } from "@/lib/ai/followup";
-
-const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id: rawId } = await params;

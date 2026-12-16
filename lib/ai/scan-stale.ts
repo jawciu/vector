@@ -15,8 +15,7 @@
  *   - only tasks with an ownerId — we need an owner to attribute the email to
  */
 
-import Anthropic from "@anthropic-ai/sdk";
-import { computeCost } from "@/lib/ai/client";
+import { anthropic, computeCost } from "@/lib/ai/client";
 import {
   renderFollowupSystemPrompt,
   buildFollowupUserMessage,
@@ -32,8 +31,6 @@ import {
   getVendorUserById,
   logAICall,
 } from "@/lib/db";
-
-const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
 type Staleness = { severity: number; reasons: string[]; summary: string };
 

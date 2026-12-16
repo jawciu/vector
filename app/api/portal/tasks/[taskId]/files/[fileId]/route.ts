@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { validatePortalAccess } from "@/lib/portal-auth";
 import { getFileForPortal, deleteFile } from "@/lib/db";
+import { attachmentDisposition } from "@/lib/request-safety";
 
 const BUCKET_NAME = "portal-files";
 
@@ -43,7 +44,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ task
     return new NextResponse(data, {
       headers: {
         "Content-Type": file.mimeType || "application/octet-stream",
-        "Content-Disposition": `attachment; filename="${file.fileName}"`,
+        "Content-Disposition": attachmentDisposition(file.fileName),
+        "X-Content-Type-Options": "nosniff",
         "Content-Length": String(file.fileSize),
       },
     });

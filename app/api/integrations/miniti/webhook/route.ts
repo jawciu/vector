@@ -29,19 +29,21 @@ import {
   runMeetingExtractionOnly,
 } from "@/lib/integrations/miniti";
 import { createExternalEvent, markExternalEventProcessed } from "@/lib/db";
+import { secretsMatch } from "@/lib/secure-compare";
 
 export const maxDuration = 300;
 
 export async function POST(request: Request) {
   // 1. Auth — token query param.
   const { searchParams } = new URL(request.url);
-  const token = searchParams.get("token");
+  const authorization = request.headers.get("authorization");
+  const token = authorization?.startsWith("Bearer ") ? authorization.slice(7) : searchParams.get("token");
   const expected = process.env.MINITI_WEBHOOK_TOKEN;
   if (!expected) {
     console.error("[POST /api/integrations/miniti/webhook] MINITI_WEBHOOK_TOKEN not set");
     return NextResponse.json({ error: "Server misconfigured" }, { status: 500 });
   }
-  if (token !== expected) {
+  if (!secretsMatch(token, expected)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

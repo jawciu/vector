@@ -38,9 +38,9 @@
     "@supabase/ssr": "^0.8.0",
     "@supabase/supabase-js": "^2.95.1",
     "clsx": "^2.1.1",
-    "next": "16.1.5",
-    "react": "19.2.3",
-    "react-dom": "19.2.3",
+    "next": "16.5.2",
+    "react": "19.2.9",
+    "react-dom": "19.2.9",
     "resend": "^6.11.0",
     "tailwind-merge": "^3.6.0"
   },
@@ -48,7 +48,7 @@
     "seed": "node --import=tsx prisma/seed.js"
   },
   "devDependencies": {
-    "@google/design.md": "^0.1.1",
+    "@google/design.md": "^0.5.0",
     "@playwright/test": "^1.60.0",
     "@prisma/adapter-pg": "^7.3.0",
     "@prisma/client": "^7.3.0",
@@ -77,5 +77,13 @@
     "typescript": "^6.0.3",
     "vite": "^8.2.1",
     "vitest": "^4.1.10"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "effect": "3.22.6"
+    },
+    "@joshwooding/vite-plugin-react-docgen-typescript": {
+      "glob": "14.0.9"
+    }
   }
 }

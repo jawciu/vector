@@ -1,6 +1,7 @@
 import { chromium } from '@playwright/test';
 
-const TOKEN = '9cc05e69-605d-4249-9db7-34c757c04c33';
+const TOKEN = process.env.VECTOR_CAPTURE_PORTAL_TOKEN;
+if (!TOKEN) throw new Error('Set VECTOR_CAPTURE_PORTAL_TOKEN for the local capture');
 const CAPTURE_ID = 'ba0cfcf9-c319-4b62-9afc-ae6a43cb5c8b';
 const ENDPOINT = `https://mcp.figma.com/mcp/capture/${CAPTURE_ID}/submit`;
 
@@ -14,7 +15,7 @@ await page.route('**/api/portal/activity/seen', (r) => r.abort());
 
 // Magic-link auth → sets portal_token cookie → redirects to /portal/63
 await page.goto(`http://localhost:3001/api/portal/auth?token=${TOKEN}`, { waitUntil: 'networkidle' });
-console.log('landed on:', page.url());
+console.log('Portal navigation completed');
 
 // Let the AI insight finish streaming so the card captures with real content.
 await page.waitForTimeout(9000);

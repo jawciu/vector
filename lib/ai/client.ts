@@ -1,15 +1,4 @@
-/**
- * Anthropic SDK singleton + cost calculation helper.
- *
- * Used by:
- *   - app/api/insights/[scope]/[id]/route.js (Edge runtime — streaming)
- *   - lib/ai/insights.js (Node — non-streaming wrappers, future cron / batch use)
- *
- * The same singleton works in both Edge and Node runtimes — the SDK is
- * isomorphic. Per-runtime DB access differs (Prisma vs Supabase JS), but
- * the Anthropic client is shared.
- */
-
+/** Shared Anthropic transport and usage pricing for Vector. */
 import Anthropic from "@anthropic-ai/sdk";
 
 interface ModelRates {
@@ -34,7 +23,30 @@ if (!apiKey) {
   console.warn("[lib/ai/client] ANTHROPIC_API_KEY is not set — AI features will fail.");
 }
 
-export const anthropic = new Anthropic({ apiKey });
+export const anthropic = new Anthropic({
+  apiKey,
+  fetch: async (input, init) => {
+    const configuredLimit = process.env.VECTOR_DEMO_AI_DAILY_REQUESTS;
+    const publicDemo = process.env.DEMO_USER_EMAIL && process.env.DEMO_USER_PASSWORD;
+    if (configuredLimit !== undefined || publicDemo) {
+      const limit = Number(configuredLimit ?? "100");
+      try {
+        const { reserveDemoAIRequest } = await import("@/lib/db");
+        if (!Number.isSafeInteger(limit) || limit < 0) throw new Error("Invalid demo AI limit");
+        if (!await reserveDemoAIRequest(limit)) {
+          return Response.json({ error: { message: "Daily demo AI allowance reached" } }, {
+            status: 429, headers: { "x-should-retry": "false" },
+          });
+        }
+      } catch {
+        return Response.json({ error: { message: "Demo AI allowance unavailable" } }, {
+          status: 503, headers: { "x-should-retry": "false" },
+        });
+      }
+    }
+    return fetch(input, init);
+  },
+});
 
 /** Per-token prices in USD, per million tokens. Source: anthropic.com/pricing.
  *  Cache write at 5min TTL is 1.25× input; cache read is 0.1× input. */

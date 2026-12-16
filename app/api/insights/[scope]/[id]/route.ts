@@ -1,33 +1,15 @@
-/**
- * [POST /api/insights/[scope]/[id]] — Edge runtime, streams an AI insight.
- *
- * Edge runtime is required so streaming responses can run beyond the 10s
- * Hobby tier Node-function ceiling. Auth still works (`@supabase/ssr`
- * cookies are Edge-compatible). Persistence is delegated to a separate
- * Node route (`/api/insights/save`) since Prisma's `adapter-pg` is not
- * Edge-compatible.
- *
- * Request body:
- *   { snapshot: object, contextHash: string }
- *
- * Response: text/event-stream with these event types
- *   data: { delta: string }   — incremental text delta from Claude
- *   data: { done: true, payload: object, contextHash: string }
- *   data: { error: string }
- *
- * The client persists the final payload by POSTing to /api/insights/save.
- */
-
-export const runtime = "edge";
-
 import { createClient } from "@/lib/supabase/server";
-import { anthropic } from "@/lib/ai/client";
+import { anthropic, computeCost } from "@/lib/ai/client";
 import { buildInsightRequest, parseInsightPayload } from "@/lib/ai/insights";
+import { buildOnboardingSnapshot, buildPortfolioSnapshot, hashSnapshot, hashPortfolioSnapshot } from "@/lib/ai/context";
+import { saveInsight, logAICall } from "@/lib/db";
+import { readJsonCapped } from "@/lib/request-safety";
+
+const MAX_SNAPSHOT_BYTES = 256 * 1024;
 
 export async function POST(req: Request, { params }: { params: Promise<{ scope: string; id: string }> }) {
   const { scope, id } = await params;
 
-  // Auth via Supabase cookies (works in Edge with @supabase/ssr).
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) {
@@ -37,23 +19,22 @@ export async function POST(req: Request, { params }: { params: Promise<{ scope: 
     });
   }
 
-  let body: { snapshot?: Parameters<typeof buildInsightRequest>[1]; contextHash?: string } | null;
-  try {
-    body = await req.json();
-  } catch {
-    return new Response(JSON.stringify({ error: "Invalid JSON" }), { status: 400 });
-  }
-
-  const { snapshot, contextHash } = body ?? {};
-  if (!snapshot || !contextHash) {
-    return new Response(
-      JSON.stringify({ error: "snapshot and contextHash required" }),
-      { status: 400, headers: { "Content-Type": "application/json" } }
-    );
-  }
   if (scope !== "onboarding" && scope !== "portfolio") {
-    return new Response(JSON.stringify({ error: "Invalid scope" }), { status: 400 });
+    return Response.json({ error: "Invalid scope" }, { status: 400 });
   }
+  if (scope === "portfolio" ? id !== "all" : !/^\d+$/.test(id)) {
+    return Response.json({ error: "Invalid scope id" }, { status: 400 });
+  }
+  // Older clients send the whole snapshot. Only their selected filter is used.
+  const body = await readJsonCapped<{ statusFilter?: string; snapshot?: { portfolio?: { statusFilter?: string } } }>(req, MAX_SNAPSHOT_BYTES);
+  if (!body.ok) return Response.json({ error: "Invalid request" }, { status: body.tooLarge ? 413 : 400 });
+  const filter = body.value?.statusFilter ?? body.value?.snapshot?.portfolio?.statusFilter ?? "Active";
+  if (typeof filter !== "string" || filter.length > 80) return Response.json({ error: "Invalid filter" }, { status: 400 });
+  const snapshot = scope === "portfolio"
+    ? await buildPortfolioSnapshot({ statusFilter: filter })
+    : await buildOnboardingSnapshot(id);
+  if (!snapshot) return Response.json({ error: "Onboarding not found" }, { status: 404 });
+  const contextHash = "portfolio" in snapshot ? hashPortfolioSnapshot(snapshot) : hashSnapshot(snapshot);
 
   const startedAt = Date.now();
   const today = new Date();
@@ -84,26 +65,38 @@ export async function POST(req: Request, { params }: { params: Promise<{ scope: 
         const payload = parseInsightPayload(final, scope);
         const durationMs = Date.now() - startedAt;
 
-        controller.enqueue(
-          encoder.encode(
-            `data: ${JSON.stringify({
-              done: true,
-              payload,
+        const usage = final.usage ?? {};
+
+        try {
+          const costUsd = computeCost(final.model, usage);
+          await Promise.all([
+            saveInsight({
+              scope,
+              scopeId: String(id),
               contextHash,
-              persistData: {
-                scope,
-                scopeId: String(id),
-                contextHash,
-                payload,
-                model: final.model,
-                usage: final.usage,
-                durationMs,
-                requestId: final.id,
-                kind: `insight_${scope}`,
-              },
-            })}\n\n`
-          )
-        );
+              payload,
+              model: final.model,
+              durationMs,
+            }),
+            logAICall({
+              kind: `insight_${scope}`,
+              scopeId: id,
+              model: final.model,
+              inputTokens: usage.input_tokens ?? 0,
+              cacheReadTokens: usage.cache_read_input_tokens ?? 0,
+              cacheWriteTokens: usage.cache_creation_input_tokens ?? 0,
+              outputTokens: usage.output_tokens ?? 0,
+              costUsd,
+              durationMs,
+              requestId: final.id,
+            }),
+          ]);
+        } catch (persistErr) {
+          console.warn("[POST /api/insights/[scope]/[id]] persist failed", persistErr);
+          // Non-fatal — still send the payload to the client.
+        }
+
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ done: true, payload, contextHash })}\n\n`));
         controller.close();
       } catch (err) {
         console.error("[POST /api/insights/[scope]/[id]] stream error", err);

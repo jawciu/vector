@@ -15,6 +15,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { markEventAsTestRun } from "@/lib/db";
+import { isTrustedSelfOrigin } from "@/lib/request-safety";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 
@@ -104,16 +105,23 @@ export async function POST(request: NextRequest) {
 
   // Derive the webhook URL from the request origin so this works in
   // dev, preview, and prod without hardcoding.
-  const origin =
-    request.nextUrl.origin ||
-    (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000");
-  const webhookUrl = `${origin}/api/integrations/miniti/webhook?token=${encodeURIComponent(token)}`;
+  // The request origin comes from the Host / X-Forwarded-Host headers. Only
+  // send the webhook token back to an origin this deployment owns, otherwise
+  // a forged Host header on a self-hosted or proxied setup would hand the
+  // token to whatever server it names.
+  const origin = request.nextUrl.origin;
+  if (!isTrustedSelfOrigin(origin)) {
+    console.warn("[POST /api/admin/test-webhook] refusing untrusted origin", origin);
+    return NextResponse.json({ error: "Untrusted request origin" }, { status: 400 });
+  }
+  const webhookUrl = `${origin}/api/integrations/miniti/webhook`;
 
   let res;
   try {
     res = await fetch(webhookUrl, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      redirect: "error",
+      headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
       body: JSON.stringify(payload),
     });
   } catch (err) {

@@ -3,6 +3,7 @@
  * Singleton client for Next.js; Prisma 7 needs adapter when run outside CLI.
  */
 
+import { createHash } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, Prisma } from "./generated/prisma/client";
 import type { ActivityLog } from "./generated/prisma/client";
@@ -47,6 +48,20 @@ if (!connectionString) throw new Error("DATABASE_URL is not set in .env");
 const adapter = new PrismaPg({ connectionString });
 const prisma = globalForPrisma.prisma ?? new PrismaClient({ adapter });
 if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
+
+/** Reserve capacity before contacting the AI provider, across all app instances. */
+export async function reserveDemoAIRequest(limit: number): Promise<boolean> {
+  if (limit <= 0) return false;
+  const rows = await prisma.$queryRaw<{ requests: number }[]>`
+    INSERT INTO vector_internal.ai_daily_requests AS quota (day, requests)
+    VALUES ((now() AT TIME ZONE 'UTC')::date, 1)
+    ON CONFLICT (day) DO UPDATE SET requests = quota.requests + 1
+    WHERE quota.requests < ${limit}
+    RETURNING requests
+  `;
+  return rows.length === 1;
+}
+
 
 // Re-export constants for backward compatibility
 export const STATUSES = TASK_STATUSES;
@@ -2057,15 +2072,31 @@ export async function createMagicLink(contactId: IdLike, onboardingId: IdLike, e
   });
 }
 
+// These six links appeared in the public demo history. Reject them even if a
+// demo date shift or an older database snapshot restores their expiry dates.
+const publishedLinkHashes = new Set([
+  "167197cd49f2e64e506fe80466fafb2e3b6206251f23e6ef2ba108e7acc977fa",
+  "47d5696489e88166cda4f1ddd72d8cf5f5b94394921589595c26c777da04a9f3",
+  "5f96f4be1c9c3868275913c170d9c7c1a302cf0e8b0e94d7e166d252950f34d7",
+  "9ae7de59ab5ae9fe489aa7984d18f6c519ef26416265412afb7dcaa6a124e353",
+  "e92ed3c62fe5aa6437be1c4e74473083e9674ebbbad9edca120159821a8855cd",
+  "f12fdd9d8c2931a97bccd1edd378bddf942a7b6a64be8572d7df55602242a597",
+]);
+
+function isUsablePortalToken(token: unknown): token is string {
+  return typeof token === "string" && token.length > 0 &&
+    !publishedLinkHashes.has(createHash("sha256").update(token).digest("hex"));
+}
+
 /** Look up a magic link by token without filtering. Used to determine why auth failed. */
 export async function getMagicLinkRaw(token: unknown) {
-  if (!token || typeof token !== "string") return null;
+  if (!isUsablePortalToken(token)) return null;
   return prisma.magicLink.findUnique({ where: { token } });
 }
 
 /** Look up a magic link by token. Returns null if not found, expired, or revoked. */
 export async function getMagicLinkByToken(token: unknown) {
-  if (!token || typeof token !== "string") return null;
+  if (!isUsablePortalToken(token)) return null;
 
   const link = await prisma.magicLink.findUnique({
     where: { token },
@@ -2414,6 +2445,16 @@ export interface CreateFileInput {
   storagePath: string;
 }
 
+/** True when the task exists and belongs to the given onboarding. Used to
+ *  scope portal writes that take a task id from the URL. */
+export async function taskBelongsToOnboarding(taskId: IdLike, onboardingId: IdLike): Promise<boolean> {
+  const tId = Number(taskId);
+  const oId = Number(onboardingId);
+  if (!Number.isInteger(tId) || !Number.isInteger(oId)) return false;
+  const task = await prisma.task.findFirst({ where: { id: tId, onboardingId: oId }, select: { id: true } });
+  return task != null;
+}
+
 export async function createFile(
   { taskId, onboardingId, contactId, uploadedBy, fileName, fileSize, mimeType, storagePath }: CreateFileInput,
   { actor }: { actor?: Actor | null } = {}
@@ -2421,6 +2462,9 @@ export async function createFile(
   const tId = Number(taskId);
   const oId = Number(onboardingId);
   if (Number.isNaN(tId) || Number.isNaN(oId)) return null;
+  // Defence in depth: a File row must never pair a task with another
+  // onboarding (the activity entry below would leak that task's title).
+  if (!(await taskBelongsToOnboarding(tId, oId))) return null;
 
   const file = await prisma.file.create({
     data: {

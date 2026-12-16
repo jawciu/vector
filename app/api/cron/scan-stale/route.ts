@@ -11,6 +11,7 @@
 
 import { NextResponse } from "next/server";
 import { scanStaleTasks } from "@/lib/ai/scan-stale";
+import { secretsMatch } from "@/lib/secure-compare";
 
 export const dynamic = "force-dynamic";
 // Bump beyond the 10s default — scanning every onboarding can be slow.
@@ -23,7 +24,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Cron not configured" }, { status: 503 });
   }
   const auth = request.headers.get("Authorization") || "";
-  if (auth !== `Bearer ${secret}`) {
+  if (!secretsMatch(auth, `Bearer ${secret}`)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
