@@ -3,6 +3,7 @@
  * behaviour is entirely in what the planner decides to touch, and what it
  * refuses to touch because the snapshot cannot tell it.
  */
+import { createHash } from "node:crypto";
 import { describe, it, expect } from "vitest";
 import { planRestoreState } from "./demo-snapshot.js";
 
@@ -101,6 +102,17 @@ function snapshot(extra = {}) {
 const kinds = (plan) => plan.ops.map((o) => `${o.table}:${o.verb}`);
 
 describe("restore-state diff", () => {
+  it("recognises captured magic links in both snapshot formats", () => {
+    const token = "fixture-portal-link";
+    const tokenSha256 = createHash("sha256").update(token).digest("hex");
+    const companies = live();
+    companies[0].onboardings[0].magicLinks = [{ id: 1, token }];
+    for (const row of [{ tokenSha256 }, { token }]) {
+      expect(planRestoreState(snapshot({ magicLinks: [row] }), companies).ops).toEqual([]);
+    }
+    expect(kinds(planRestoreState(snapshot({ magicLinks: [] }), companies))).toEqual(["MagicLink:delete"]);
+  });
+
   it("does nothing when the board already matches", () => {
     const plan = planRestoreState(snapshot(), live());
     expect(plan.ops).toEqual([]);

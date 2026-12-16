@@ -1,29 +1,10 @@
-/**
- * [POST /api/insights/portal/[id]] — Node runtime, customer-facing insight.
- *
- * Streams a customer-voice AI summary for one onboarding. Mirrors the vendor
- * Edge route at /api/insights/[scope]/[id] but:
- *   - runs in Node so it can validate the portal_token cookie via Prisma
- *     (validatePortalWithReason) and persist the insight + AI call directly
- *     (no separate /save round-trip).
- *   - uses scope="portal" for prompt, schema, and cache key — vendor and
- *     customer insights for the same onboarding live as separate cache rows.
- *
- * Request body:
- *   { snapshot: object, contextHash: string }
- *
- * Response: text/event-stream with these event types
- *   data: { delta: string }
- *   data: { done: true, payload: object, contextHash: string }
- *   data: { error: string }
- */
-
 import { validatePortalWithReason } from "@/lib/portal-auth";
 import { anthropic, computeCost } from "@/lib/ai/client";
 import { renderSystemPrompt, getInsightSchema, parseInsightPayload, buildUserMessage } from "@/lib/ai/insights";
 import { saveInsight, logAICall } from "@/lib/db";
+import { buildOnboardingSnapshot, hashSnapshot } from "@/lib/ai/context";
 
-export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
 
   const { session, error: authError } = await validatePortalWithReason(id);
@@ -34,20 +15,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     });
   }
 
-  let body: { snapshot?: Parameters<typeof buildUserMessage>[0]; contextHash?: string } | null;
-  try {
-    body = await req.json();
-  } catch {
-    return new Response(JSON.stringify({ error: "Invalid JSON" }), { status: 400 });
-  }
-
-  const { snapshot, contextHash } = body ?? {};
-  if (!snapshot || !contextHash) {
-    return new Response(
-      JSON.stringify({ error: "snapshot and contextHash required" }),
-      { status: 400, headers: { "Content-Type": "application/json" } }
-    );
-  }
+  const snapshot = await buildOnboardingSnapshot(id);
+  if (!snapshot) return Response.json({ error: "Onboarding not found" }, { status: 404 });
+  const contextHash = hashSnapshot(snapshot);
 
   const startedAt = Date.now();
   const today = new Date();
@@ -91,8 +61,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         const durationMs = Date.now() - startedAt;
         const usage = final.usage ?? {};
 
-        // Persist server-side — portal users don't have a Supabase session,
-        // so they can't hit /api/insights/save (which is auth-gated).
         try {
           const costUsd = computeCost(final.model, usage);
           await Promise.all([

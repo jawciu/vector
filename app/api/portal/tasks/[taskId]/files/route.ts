@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { validatePortalAccess } from "@/lib/portal-auth";
-import { createFile } from "@/lib/db";
+import { createFile, taskBelongsToOnboarding } from "@/lib/db";
+import { safeStorageName } from "@/lib/request-safety";
 
 const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50 MB
 const BUCKET_NAME = "portal-files";
@@ -42,9 +43,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ tas
     const contactId = session.contact.id;
     const contactName = session.contact.name;
 
+    // The token is scoped to one onboarding; the task id comes from the URL.
+    // Refuse before touching storage if the task belongs to someone else.
+    if (!(await taskBelongsToOnboarding(taskId, onboardingId))) {
+      return NextResponse.json({ error: "Task not found" }, { status: 404 });
+    }
+
     // Upload to Supabase Storage via service role (portal users don't have Supabase sessions)
     const supabase = getStorageClient();
-    const storagePath = `${onboardingId}/${taskId}/${Date.now()}-${file.name}`;
+    const storagePath = `${onboardingId}/${Number(taskId)}/${Date.now()}-${safeStorageName(file.name)}`;
 
     const { error: uploadError } = await supabase.storage
       .from(BUCKET_NAME)

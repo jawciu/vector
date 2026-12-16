@@ -49,6 +49,7 @@
  */
 
 import "dotenv/config";
+import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -90,6 +91,10 @@ function keyer() {
   };
 }
 
+function linkFingerprint(token) {
+  return createHash("sha256").update(token).digest("hex");
+}
+
 /**
  * Natural keys for every child collection of one onboarding, computed once so
  * capture and restore-state can never drift apart. Each entry is
@@ -103,7 +108,7 @@ function categoryKeys(prefix, o) {
     comments: o.tasks.flatMap((t) =>
       t.comments.map((cm) => [ck(taskKey(prefix, t.number), iso(cm.createdAt), cm.author), cm, t.number])),
     files: o.files.map((f) => [fk(f.fileName, iso(f.createdAt)), f]),
-    magicLinks: o.magicLinks.map((m) => [m.token, m]),
+    magicLinks: o.magicLinks.map((m) => [linkFingerprint(m.token), m]),
     activity: o.activities.map((a) => [ak(a.verb, a.entityType, a.entityId, iso(a.createdAt)), a]),
     notifications: o.activities.flatMap((a) =>
       a.notifications.map((n) => [nk(n.groupKey, n.recipientType, iso(n.createdAt)), n])),
@@ -218,8 +223,8 @@ async function readLive() {
           files: K.files.map(([key, f]) => ({
             key, fileName: f.fileName, taskNumber: K.numberById.get(f.taskId) ?? null, createdAt: iso(f.createdAt),
           })),
-          magicLinks: K.magicLinks.map(([token, m]) => ({
-            token,
+          magicLinks: K.magicLinks.map(([tokenSha256, m]) => ({
+            tokenSha256,
             contactEmail: m.contact?.email ?? null,
             createdAt: iso(m.createdAt),
             expiresAt: iso(m.expiresAt),
@@ -684,7 +689,7 @@ export function planRestoreState(snapshot, companies, { only = null, vendorByEma
       // --- rows a visitor added that the snapshot has never heard of --------
       const sweep = (field, table, live, describe, del) => {
         if (!has(sob, field)) { inert.add(field); return; }
-        const known = new Set(sob[field].map((r) => r.key ?? r.token));
+        const known = new Set(sob[field].map((r) => r.key ?? r.tokenSha256 ?? linkFingerprint(r.token)));
         for (const [key, row] of live) {
           if (known.has(key)) continue;
           add(table, "delete", `${P} ${describe(row)}`, (tx) => del(tx, row));
@@ -698,7 +703,7 @@ export function planRestoreState(snapshot, companies, { only = null, vendorByEma
         (tx, cm) => tx.comment.delete({ where: { id: cm.id } }));
       sweep("files", "File", K.files, (f) => `file ${f.fileName}`,
         (tx, f) => tx.file.delete({ where: { id: f.id } }));
-      sweep("magicLinks", "MagicLink", K.magicLinks, (m) => `magic link ${m.token.slice(0, 8)}…`,
+      sweep("magicLinks", "MagicLink", K.magicLinks, (m) => `magic link #${m.id}`,
         (tx, m) => tx.magicLink.delete({ where: { id: m.id } }));
 
       // --- health -------------------------------------------------------

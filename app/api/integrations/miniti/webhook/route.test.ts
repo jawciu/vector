@@ -48,11 +48,12 @@ const TOKEN = "test-secret";
 const MEETING = { id: "mtg_1", title: "Acme sync", date: "2026-07-09" };
 const PAYLOAD = { event: "meeting.saved", meeting: MEETING };
 
-function post({ token = TOKEN, body = PAYLOAD }: { token?: string | null; body?: unknown } = {}) {
+function post({ token = TOKEN, body = PAYLOAD, authorization }: { token?: string | null; body?: unknown; authorization?: string } = {}) {
   const qs = token === null ? "" : `?token=${token}`;
   return POST(
     new Request(`http://localhost/api/integrations/miniti/webhook${qs}`, {
       method: "POST",
+      headers: authorization ? { authorization } : undefined,
       body: JSON.stringify(body),
     })
   );
@@ -91,6 +92,14 @@ afterEach(() => {
 
 describe("POST /api/integrations/miniti/webhook", () => {
   describe("auth", () => {
+    it("accepts the bearer header used by the admin panel", async () => {
+      expect((await post({ token: null, authorization: `Bearer ${TOKEN}` })).status).toBe(200);
+    });
+
+    it("prefers the supplied bearer credential to the legacy query parameter", async () => {
+      expect((await post({ authorization: "Bearer invalid" })).status).toBe(401);
+    });
+
     it("returns 500 when MINITI_WEBHOOK_TOKEN is not configured", async () => {
       vi.stubEnv("MINITI_WEBHOOK_TOKEN", "");
       const res = await post();

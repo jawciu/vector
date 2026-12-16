@@ -83,7 +83,7 @@ export default function InsightsPanel({
       res = await fetch(`/api/insights/${scope}/${scopeId}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ snapshot, contextHash }),
+        body: JSON.stringify({}),
       });
     } catch (err) {
       setError(`Network error: ${(err as Error).message}`);
@@ -104,7 +104,6 @@ export default function InsightsPanel({
     const decoder = new TextDecoder();
     let buffer = "";
     let finalPayload = null;
-    let persistData = null;
 
     try {
       while (true) {
@@ -126,7 +125,6 @@ export default function InsightsPanel({
             setStreamingText((prev) => prev + event.delta);
           } else if (event.done) {
             finalPayload = event.payload;
-            persistData = event.persistData;
           } else if (event.error) {
             setError(event.error);
             setStatus("error");
@@ -145,13 +143,6 @@ export default function InsightsPanel({
     if (finalPayload) {
       setPayload(finalPayload);
       setStatus("fresh");
-    }
-    if (persistData) {
-      fetch("/api/insights/save", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(persistData),
-      }).catch((err) => console.warn("[InsightsPanel] save failed", err));
     }
     triggeredRef.current = false;
   }, [scope, scopeId, snapshot, contextHash]);

@@ -266,7 +266,6 @@ export default function PortalOverview({
       res = await fetch(`/api/insights/portal/${data.id}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ snapshot, contextHash }),
       });
     } catch (err) {
       setError(`Network error: ${(err as Error).message}`);

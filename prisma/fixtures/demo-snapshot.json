@@ -10153,7 +10153,7 @@
           "files": [],
           "magicLinks": [
             {
-              "token": "46a294ab-0e6c-4b8b-9c32-837ca82fc5ab",
+              "tokenSha256": "5f96f4be1c9c3868275913c170d9c7c1a302cf0e8b0e94d7e166d252950f34d7",
               "contactEmail": "priya@raycast.com",
               "createdAt": "2026-12-13T21:29:07.930Z",
               "expiresAt": "2027-01-12T21:29:07.923Z",
@@ -10162,7 +10162,7 @@
               "sentAt": "2026-12-13T21:29:08.706Z"
             },
             {
-              "token": "6e9ab3d4-5512-46b4-80bc-b0b26a1ea29c",
+              "tokenSha256": "9ae7de59ab5ae9fe489aa7984d18f6c519ef26416265412afb7dcaa6a124e353",
               "contactEmail": "priya@raycast.com",
               "createdAt": "2026-12-13T21:29:09.123Z",
               "expiresAt": "2027-01-12T21:29:09.123Z",
@@ -10171,7 +10171,7 @@
               "sentAt": "2026-12-13T21:29:09.794Z"
             },
             {
-              "token": "a3fc3ac1-f648-4f6f-a9a9-7a624718cbc9",
+              "tokenSha256": "f12fdd9d8c2931a97bccd1edd378bddf942a7b6a64be8572d7df55602242a597",
               "contactEmail": "marta@raycast.com",
               "createdAt": "2026-12-13T21:29:12.601Z",
               "expiresAt": "2027-01-12T21:29:12.601Z",
@@ -10180,7 +10180,7 @@
               "sentAt": "2026-12-13T21:29:13.284Z"
             },
             {
-              "token": "9cc05e69-605d-4249-9db7-34c757c04c33",
+              "tokenSha256": "e92ed3c62fe5aa6437be1c4e74473083e9674ebbbad9edca120159821a8855cd",
               "contactEmail": "priya@raycast.com",
               "createdAt": "2026-12-14T17:25:21.055Z",
               "expiresAt": "2027-01-13T17:25:21.052Z",
@@ -10189,7 +10189,7 @@
               "sentAt": "2026-12-14T17:25:21.512Z"
             },
             {
-              "token": "b9f39069-1a91-4bf5-9204-316de622cf03",
+              "tokenSha256": "47d5696489e88166cda4f1ddd72d8cf5f5b94394921589595c26c777da04a9f3",
               "contactEmail": "felix@raycast.com",
               "createdAt": "2026-12-14T17:25:45.478Z",
               "expiresAt": "2027-01-13T17:25:45.477Z",
@@ -10198,7 +10198,7 @@
               "sentAt": "2026-12-14T17:25:45.770Z"
             },
             {
-              "token": "6fa479e5-7970-4b33-8226-8d94245a4c71",
+              "tokenSha256": "167197cd49f2e64e506fe80466fafb2e3b6206251f23e6ef2ba108e7acc977fa",
               "contactEmail": "felix@raycast.com",
               "createdAt": "2026-12-15T07:01:28.632Z",
               "expiresAt": "2027-01-14T07:01:28.628Z",
