@@ -50,7 +50,9 @@ export async function POST(request: Request) {
   if (!email || typeof email !== "string") {
     return NextResponse.json({ error: "email is required" }, { status: 400 });
   }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+  // Length cap first, then a pattern with no overlapping repeats, so a long
+  // crafted string can't make the check take seconds (ReDoS).
+  if (email.length > 254 || !/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(email)) {
     return NextResponse.json({ error: "invalid email" }, { status: 400 });
   }
 

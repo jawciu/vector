@@ -15,7 +15,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { markEventAsTestRun } from "@/lib/db";
-import { isTrustedSelfOrigin } from "@/lib/request-safety";
+import { resolveSelfOrigin } from "@/lib/request-safety";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 
@@ -109,12 +109,12 @@ export async function POST(request: NextRequest) {
   // send the webhook token back to an origin this deployment owns, otherwise
   // a forged Host header on a self-hosted or proxied setup would hand the
   // token to whatever server it names.
-  const origin = request.nextUrl.origin;
-  if (!isTrustedSelfOrigin(origin)) {
-    console.warn("[POST /api/admin/test-webhook] refusing untrusted origin", origin);
+  const selfOrigin = resolveSelfOrigin(request.nextUrl.origin);
+  if (!selfOrigin) {
+    console.warn("[POST /api/admin/test-webhook] refusing untrusted origin", request.nextUrl.origin);
     return NextResponse.json({ error: "Untrusted request origin" }, { status: 400 });
   }
-  const webhookUrl = `${origin}/api/integrations/miniti/webhook`;
+  const webhookUrl = `${selfOrigin}/api/integrations/miniti/webhook`;
 
   let res;
   try {

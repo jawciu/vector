@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { safeStorageName, attachmentDisposition, readJsonCapped, isTrustedSelfOrigin } from "./request-safety";
+import { safeStorageName, attachmentDisposition, readJsonCapped, isTrustedSelfOrigin, resolveSelfOrigin } from "./request-safety";
 import { secretsMatch } from "./secure-compare";
 
 describe("safeStorageName", () => {
@@ -58,6 +58,20 @@ describe("isTrustedSelfOrigin", () => {
     expect(isTrustedSelfOrigin("https://attacker.example", env)).toBe(false);
     expect(isTrustedSelfOrigin("https://localhost.attacker.example", env)).toBe(false);
     expect(isTrustedSelfOrigin("not a url", env)).toBe(false);
+  });
+});
+
+describe("resolveSelfOrigin", () => {
+  const env = { VERCEL_URL: "vector-abc.vercel.app", NEXT_PUBLIC_APP_URL: "https://vector.quest/" } as unknown as NodeJS.ProcessEnv;
+  it("returns the configured origin, never the request's own string", () => {
+    expect(resolveSelfOrigin("http://localhost:3001", env)).toBe("http://localhost:3001");
+    expect(resolveSelfOrigin("https://VECTOR-ABC.vercel.app", env)).toBe("https://vector-abc.vercel.app");
+    expect(resolveSelfOrigin("https://vector.quest", env)).toBe("https://vector.quest");
+  });
+  it("returns null for anything that isn't ours", () => {
+    expect(resolveSelfOrigin("https://attacker.example", env)).toBeNull();
+    expect(resolveSelfOrigin("http://vector.quest", env)).toBeNull();
+    expect(resolveSelfOrigin("http://localhost:3000", { ...env, NODE_ENV: "production" })).toBeNull();
   });
 });
 
