@@ -76,3 +76,23 @@ export function isTrustedSelfOrigin(origin: string, env: NodeJS.ProcessEnv = pro
     return false;
   }
 }
+
+/** The deployment's own origin, built from configuration rather than echoed
+ *  back from the request. Returns null when `origin` isn't one of ours. Use
+ *  this (not the request's origin) as the base for server-to-self fetches,
+ *  so a forged Host header can never pick where the request goes. */
+export function resolveSelfOrigin(origin: string, env: NodeJS.ProcessEnv = process.env): string | null {
+  if (!isTrustedSelfOrigin(origin, env)) return null;
+  const url = new URL(origin);
+  if (["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) {
+    const port = Number(url.port);
+    return Number.isInteger(port) && port > 0 && port < 65536
+      ? `${url.protocol === "https:" ? "https" : "http"}://localhost:${port}`
+      : `${url.protocol === "https:" ? "https" : "http"}://localhost`;
+  }
+  const hosts = [env.VERCEL_URL, env.VERCEL_BRANCH_URL, env.VERCEL_PROJECT_PRODUCTION_URL];
+  for (const host of hosts) {
+    if (host && url.origin === `https://${host.toLowerCase()}`) return `https://${host.toLowerCase()}`;
+  }
+  return env.NEXT_PUBLIC_APP_URL ? new URL(env.NEXT_PUBLIC_APP_URL).origin : null;
+}

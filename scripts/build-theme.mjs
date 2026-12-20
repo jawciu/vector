@@ -36,7 +36,7 @@
  * Run via: npm run build:ds  (predev/prebuild hooks keep it in sync)
  */
 
-import { execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -49,7 +49,9 @@ function camelToKebab(s) {
 }
 
 function exportColors() {
-  const json = execSync(`npx design.md export ${DESIGN_MD} --format tailwind`, {
+  // execFileSync passes the path as an argument, not through a shell, so a
+  // checkout path with spaces or shell characters can't change the command.
+  const json = execFileSync("npx", ["design.md", "export", DESIGN_MD, "--format", "tailwind"], {
     encoding: "utf8",
   });
   return JSON.parse(json).theme.extend.colors ?? {};

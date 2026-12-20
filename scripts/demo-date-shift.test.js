@@ -257,7 +257,8 @@ describe("shift SQL never clamps a NULL timestamp to now()", () => {
   // notification read + archived, every unprocessed event processed.
   const sql = statements().map((s) => s.sql).join("\n");
   const nullable = ['"readAt"', '"archivedAt"', '"lastUsedAt"', '"revokedAt"', '"processedAt"', '"resolvedAt"'];
-  const esc = (c) => c.replace(/"/g, '\\"');
+  // Escape every regex metacharacter so a column name is matched literally.
+  const esc = (c) => c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   for (const col of nullable) {
     it(`guards every LEAST on ${col} with an IS NULL branch`, () => {
       const least = (sql.match(new RegExp(`LEAST\\((?:n\\.)?${esc(col)}\\s*\\+`, "g")) ?? []).length;
